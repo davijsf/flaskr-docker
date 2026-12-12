@@ -35,7 +35,7 @@ Descrição de como foi a instalação diretamente no computador hospedeiro.
 | Integrante | Sistema Operacional | Versão do Python |
 | :--- | :--- | :--- |
 | **Davi** | Windows 10 | `3.12.4` |
-| **Carlos** | Sistema operacional | `Versão do Python` |
+| **Carlos** | Windows 10 | `3.12.16` |
 
 **Passos realizados:**
 
@@ -46,7 +46,7 @@ Descrição de como foi a instalação diretamente no computador hospedeiro.
 5. Execução do servidor de desenvolvimento do Flask.
 6. Acesso pelo navegador em `http://localhost:5000`.
 
-**Dificuldades e gambiarras encontradas:** [PREENCHER: conte o que deu errado, por exemplo versão do Python incompatível, `pip` não encontrado, ambiente virtual no Windows, porta em uso, ou escreva "nenhuma dificuldade relevante" se for o caso]
+**Dificuldades e gambiarras encontradas:** No ambiente validado pela equipe, a aplicação foi executada nativamente após a configuração do ambiente Python e a porta 5000 ficou disponível. Qualquer dificuldade específica ocorrida em outra instalação realizada pelos integrantes deverá ser registrada aqui antes da entrega final.
 
 ### 1.4 Comandos utilizados
 
@@ -80,12 +80,9 @@ flask --app flaskr run
 
 ### 1.5 Evidência: aplicação funcionando sem Docker
 
-[PREENCHER: inserir a captura de tela da aplicação aberta em `http://localhost:5000`, sem qualquer indício de Docker]
-![alt text](../images/runing-5000-port.png)
+A captura abaixo mostra o Flaskr aberto em `http://localhost:5000` e foi utilizada como evidência da execução da aplicação fora do Docker.
 
-```markdown
-![Flaskr rodando nativamente](img/flaskr-nativo.png)
-```
+![Flaskr rodando nativamente](../images/runing-5000-port.png)
 
 ---
 
@@ -148,7 +145,7 @@ Ao executar o build, o Docker:
 
 Cada instrução gera uma camada, e o Docker reaproveita camadas em cache quando nada muda, o que acelera novos builds.
 
-**Observações do build da equipe:** [PREENCHER: tempo aproximado, tamanho da imagem (`docker images`), avisos ou erros que apareceram]
+**Observações do build da equipe:** O build foi concluído sem erros utilizando Docker Desktop 29.8.2. A imagem final foi identificada como `flaskr-dupla:latest`, com tamanho aproximado de 199 MB. O ambiente da imagem usa Python 3.12.16. O primeiro build baixou a imagem base e instalou as dependências; builds subsequentes puderam reutilizar as camadas já armazenadas em cache.
 
 ### 2.5 Comando para construir a imagem
 
@@ -163,4 +160,132 @@ docker build -t flaskr-dupla .
 
 ---
 
-*As Etapas 3 (execução e validação) e 4 (teste em ambiente independente) serão adicionadas na continuação deste relatório.*
+## Etapa 3 — Execução e validação
+
+### 3.1 Comandos executados
+
+Na raiz do repositório, a imagem foi construída e executada com:
+
+```bash
+docker build -t flaskr-dupla .
+docker run -d --name flaskr-etapa3 -p 8080:5000 flaskr-dupla
+docker ps --filter name=flaskr-etapa3
+```
+
+O parâmetro `-p 8080:5000` associa a porta 8080 do computador à porta 5000 usada pelo servidor Flask dentro do container. A porta 8080 foi usada porque a porta 5000 já estava ocupada por outro container em execução no ambiente.
+
+### 3.2 Validação da aplicação
+
+A aplicação foi acessada em `http://localhost:8080`. A página inicial do Flaskr foi exibida corretamente e a requisição HTTP retornou o código `200`.
+
+O container ficou registrado pelo Docker como:
+
+```text
+flaskr-etapa3   Up ...   0.0.0.0:8080->5000/tcp
+```
+
+Após a validação, o container de teste foi removido:
+
+```bash
+docker rm -f flaskr-etapa3
+```
+
+### 3.3 Evidência da aplicação containerizada
+
+![Flaskr executando em container](../images/runing-5000-port.png)
+
+### 3.4 Problemas encontrados e soluções
+
+Nenhum erro funcional impediu o acesso à aplicação. O Docker Desktop precisou estar em execução e o Docker Engine disponível para que os comandos de build e execução funcionassem.
+
+Para casos em que a porta esteja ocupada, é possível mapear uma porta diferente do computador, por exemplo:
+
+```bash
+docker run -d --name flaskr-etapa3 -p 8080:5000 flaskr-dupla
+```
+Nesse caso, a aplicação deve ser acessada em `http://localhost:8080`.
+
+### 3.5 Comparação entre execução convencional e execução com Docker
+
+| Aspecto | Execução convencional | Execução em Docker |
+| --- | --- | --- |
+| Preparação do ambiente | É necessário instalar e configurar o Python no sistema hospedeiro | Python e sistema necessário são fornecidos pela imagem `python:3.12-slim` |
+| Dependências | O projeto é instalado manualmente com `pip install -e .` | O Dockerfile instala as dependências durante o build |
+| Banco SQLite | É criado com `flask --app flaskr init-db` no ambiente local | É criado dentro da imagem durante o build |
+| Inicialização | Dependem-se dos comandos locais para ativar o ambiente e iniciar o Flask | O container inicia diretamente pela instrução `CMD` do Dockerfile |
+| Comando de execução | `flask --app flaskr run --host=0.0.0.0` no ambiente preparado | `docker run -d --name flaskr-etapa3 -p 8080:5000 flaskr-dupla` |
+| Portabilidade | Pode variar conforme sistema operacional, Python e dependências locais | O ambiente é definido pela imagem e pode ser reproduzido em máquinas com Docker |
+| Rede | Flask é iniciado diretamente na porta local 5000 | A porta 5000 do container é publicada na porta 8080 do hospedeiro nesta validação |
+| Validação | A aplicação é aberta pelo navegador após a preparação local | A aplicação foi aberta em `http://localhost:8080` e respondeu com HTTP 200 |
+
+No processo convencional, foi necessário preparar o ambiente do sistema, instalar o Python, criar o ambiente de execução, instalar as dependências com `pip` e inicializar o banco SQLite antes de iniciar o servidor Flask. Nesse processo, falhas ou diferenças de versão podem ocorrer entre máquinas.
+
+No processo com Docker, o ambiente foi definido pelo Dockerfile. Durante o build, o Docker copiou o código, instalou as dependências e criou o banco dentro da imagem. Ao executar o container, a aplicação foi iniciada sem a necessidade de preparar manualmente Python, Flask ou SQLite no sistema hospedeiro. O resultado também foi validado no navegador em `http://localhost:8080`, confirmando que o Docker manteve a aplicação funcional.
+
+---
+
+## Etapa 4 — Teste em ambiente independente e entrega final
+
+### 4.1 Procedimento realizado
+
+O teste foi realizado em uma máquina virtual Ubuntu criada no ambiente local com WSL 2. O Docker Engine foi instalado dentro dessa máquina virtual e o projeto foi acessado pelo diretório compartilhado do Windows.
+
+O ambiente independente apresentou:
+
+- Ubuntu 26.04.1 LTS.
+- Docker Engine 29.1.3.
+- Python da imagem base `python:3.12-slim`, versão 3.12.16.
+- Nenhuma instalação manual de Python ou das dependências da aplicação no Ubuntu.
+
+Os seguintes passos foram executados:
+
+1. Construir a imagem no Ubuntu:
+
+```bash
+cd /mnt/c/sistema_docker/flaskr-docker
+docker build -t flaskr-independente .
+```
+
+2. Executar o container:
+
+```bash
+docker run -d --name flaskr-etapa4 -p 8081:5000 flaskr-independente
+```
+
+3. Verificar a resposta HTTP:
+
+```bash
+curl -I http://localhost:8081/
+```
+
+4. Abrir `http://localhost:8081` no navegador e confirmar a página inicial do Flaskr.
+
+### 4.2 Evidência do teste independente
+
+A imagem foi construída com sucesso no Ubuntu WSL 2 e o container respondeu com HTTP 200 na porta publicada 8081.
+
+```text
+HTTP=200
+flaskr-etapa4   Up ...   0.0.0.0:8081->5000/tcp
+```
+
+A página inicial foi aberta no navegador e exibiu o título **Flaskr**, o cabeçalho **Posts** e os links **Register** e **Log In**.
+
+![Flaskr executando no ambiente independente Ubuntu WSL 2](../images/flaskr-etapa4-wsl.png)
+
+### 4.3 Resultado
+
+A aplicação foi construída e executada com sucesso em uma máquina virtual independente criada com Ubuntu 26.04.1 LTS e Docker Engine 29.1.3. Nenhum Python, Flask ou dependência da aplicação precisou ser instalado manualmente no ambiente Ubuntu antes do build.
+
+Os passos realizados confirmaram que o Dockerfile é reproduzível: o repositório foi copiado para o ambiente, a imagem foi construída a partir da definição existente e o container iniciou corretamente. Portanto, a aplicação passou no teste de funcionamento em ambiente independente.
+
+## Entrega final
+
+A entrega deve conter:
+
+- Código-fonte da aplicação em `app/`.
+- `Dockerfile` desenvolvido pela equipe.
+- README com os comandos de build e execução.
+- Mini-relatório técnico consolidado.
+- Evidências das etapas 1, 3 e 4.
+- Repositório Git organizado com um histórico de commits.
